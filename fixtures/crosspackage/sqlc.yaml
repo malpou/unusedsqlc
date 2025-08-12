@@ -1,0 +1,10 @@
+version: "2"
+sql:
+  - schema: "schema.sql"
+    queries: "db/queries.sql"
+    engine: "postgresql"
+    gen:
+      go:
+        package: "crosspackage"
+        out: "."
+        sql_package: "database/sql"
