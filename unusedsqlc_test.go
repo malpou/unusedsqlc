@@ -128,6 +128,98 @@ func TestQueryParser(t *testing.T) {
 	}
 }
 
+func TestGolangciLintMode(t *testing.T) {
+	tests := []struct {
+		name             string
+		dir              string
+		golangciLintMode bool
+		expectedQueries  []string
+		checkPositions   bool
+	}{
+		{
+			name:             "basic - standalone mode",
+			dir:              "fixtures/basic",
+			golangciLintMode: false,
+			expectedQueries:  []string{"UnusedQuery"},
+			checkPositions:   true,
+		},
+		{
+			name:             "basic - golangci-lint mode",
+			dir:              "fixtures/basic",
+			golangciLintMode: true,
+			expectedQueries:  []string{"UnusedQuery"},
+			checkPositions:   true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+
+			// Parse Go files in the directory
+			pkgs, err := parser.ParseDir(fset, tt.dir, nil, parser.ParseComments)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			var files []*ast.File
+			for _, pkg := range pkgs {
+				for _, file := range pkg.Files {
+					files = append(files, file)
+				}
+			}
+
+			// Create linter with specified mode
+			config := unusedsqlc.DefaultConfig()
+			config.GolangciLintMode = tt.golangciLintMode
+			linter := unusedsqlc.New(config)
+
+			absDir, _ := filepath.Abs(tt.dir)
+			messages, err := linter.Run(files, fset, absDir)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			// Check that we found the expected unused queries
+			foundQueries := make(map[string]bool)
+			for _, msg := range messages {
+				// Extract query name from message
+				if idx := strings.Index(msg.Message, `unused sqlc query "`); idx >= 0 {
+					start := idx + len(`unused sqlc query "`)
+					end := strings.Index(msg.Message[start:], `"`)
+					if end > 0 {
+						queryName := msg.Message[start : start+end]
+						foundQueries[queryName] = true
+
+						// Check position based on mode
+						if tt.checkPositions {
+							if tt.golangciLintMode {
+								// In golangci-lint mode, position should be in a Go file
+								if strings.HasSuffix(msg.Pos.Filename, ".sql") {
+									t.Errorf("In golangci-lint mode, position should not be in SQL file, got: %s",
+										msg.Pos.Filename)
+								}
+							} else {
+								// In standalone mode, position should be in SQL file
+								if !strings.HasSuffix(msg.Pos.Filename, ".sql") {
+									t.Errorf("In standalone mode, position should be in SQL file, got: %s", msg.Pos.Filename)
+								}
+							}
+						}
+					}
+				}
+			}
+
+			// Verify expected queries were found
+			for _, expectedQuery := range tt.expectedQueries {
+				if !foundQueries[expectedQuery] {
+					t.Errorf("expected to find unused query %q, but didn't", expectedQuery)
+				}
+			}
+		})
+	}
+}
+
 func TestConfig(t *testing.T) {
 	t.Run("default config", func(t *testing.T) {
 		config := unusedsqlc.DefaultConfig()
@@ -136,6 +228,9 @@ func TestConfig(t *testing.T) {
 		}
 		if len(config.ExcludeQueries) != 0 {
 			t.Error("expected no excluded queries by default")
+		}
+		if config.GolangciLintMode {
+			t.Error("expected GolangciLintMode to be false by default")
 		}
 	})
 

@@ -37,7 +37,7 @@ func NewQueryParser(config *Config) *QueryParser {
 // It first attempts to use sqlc.yaml configuration if present.
 func (p *QueryParser) ParseDirectory(dir string) ([]*SQLQuery, error) {
 	var allQueries []*SQLQuery
-	
+
 	// Try to load sqlc.yaml configuration first
 	if HasSQLCConfig(dir) {
 		sqlcConfig, err := LoadSQLCConfig(dir)
@@ -45,7 +45,7 @@ func (p *QueryParser) ParseDirectory(dir string) ([]*SQLQuery, error) {
 			// Use query files from sqlc.yaml
 			queryFiles := sqlcConfig.GetQueryFiles(dir)
 			for _, file := range queryFiles {
-				if _, err := os.Stat(file); err == nil {
+				if _, statErr := os.Stat(file); statErr == nil {
 					fileQueries, parseErr := p.ParseFile(file)
 					if parseErr == nil {
 						allQueries = append(allQueries, fileQueries...)
@@ -55,7 +55,7 @@ func (p *QueryParser) ParseDirectory(dir string) ([]*SQLQuery, error) {
 			return allQueries, nil
 		}
 	}
-	
+
 	// If no sqlc.yaml found, return error as this tool is for sqlc projects
 	return nil, fmt.Errorf("no sqlc.yaml or sqlc.yml found in %s", dir)
 }

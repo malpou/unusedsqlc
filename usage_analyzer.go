@@ -77,4 +77,3 @@ func (a *UsageAnalyzer) checkCallExpr(call *ast.CallExpr, queryMap map[string]*S
 		}
 	}
 }
-

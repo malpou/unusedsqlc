@@ -53,16 +53,40 @@ func (u *UnusedSQLc) Run(files []*ast.File, fset *token.FileSet, dir string) ([]
 	var messages []Message
 	for _, query := range queries {
 		if !usedQueries[query.Name] && !u.config.IsQueryExcluded(query.Name) {
-			msg := Message{
-				Pos: token.Position{
-					Filename: query.Filename,
-					Line:     query.Line,
-					Column:   1,
-				},
-				Message: fmt.Sprintf("unused sqlc query %q defined at %s:%d",
-					query.Name, filepath.Base(query.Filename), query.Line),
+			if u.config.GolangciLintMode {
+				// In golangci-lint mode, try to find the corresponding Go method
+				goPos := findQueryMethodInGoFiles(files, query.Name)
+				if goPos != token.NoPos {
+					// Found the Go method, report at that position
+					msg := Message{
+						Pos: fset.Position(goPos),
+						Message: fmt.Sprintf("unused sqlc query %q defined at %s:%d",
+							query.Name, filepath.Base(query.Filename), query.Line),
+					}
+					messages = append(messages, msg)
+				} else if len(files) > 0 && files[0].Package != token.NoPos {
+					// Couldn't find the Go method, report at package declaration
+					// This ensures golangci-lint can display the issue
+					msg := Message{
+						Pos: fset.Position(files[0].Package),
+						Message: fmt.Sprintf("unused sqlc query %q defined at %s:%d (could not locate Go method)",
+							query.Name, filepath.Base(query.Filename), query.Line),
+					}
+					messages = append(messages, msg)
+				}
+			} else {
+				// Original behavior for standalone usage
+				msg := Message{
+					Pos: token.Position{
+						Filename: query.Filename,
+						Line:     query.Line,
+						Column:   1,
+					},
+					Message: fmt.Sprintf("unused sqlc query %q defined at %s:%d",
+						query.Name, filepath.Base(query.Filename), query.Line),
+				}
+				messages = append(messages, msg)
 			}
-			messages = append(messages, msg)
 		}
 	}
 
@@ -80,4 +104,26 @@ func (u *UnusedSQLc) Run(files []*ast.File, fset *token.FileSet, dir string) ([]
 func Run(files []*ast.File, fset *token.FileSet, dir string) ([]Message, error) {
 	linter := New(nil)
 	return linter.Run(files, fset, dir)
+}
+
+// findQueryMethodInGoFiles searches for a method with the given query name in the Go AST.
+// It returns the position of the method declaration if found, or token.NoPos if not found.
+func findQueryMethodInGoFiles(files []*ast.File, queryName string) token.Pos {
+	for _, file := range files {
+		// Look for method declarations matching the query name
+		var foundPos token.Pos
+		ast.Inspect(file, func(n ast.Node) bool {
+			if node, ok := n.(*ast.FuncDecl); ok {
+				if node.Name != nil && node.Name.Name == queryName {
+					foundPos = node.Name.Pos()
+					return false // Stop searching once found
+				}
+			}
+			return true
+		})
+		if foundPos != token.NoPos {
+			return foundPos
+		}
+	}
+	return token.NoPos
 }

@@ -36,7 +36,7 @@ type JSONIssue struct {
 
 func main() {
 	opts := parseFlags()
-	
+
 	if err := run(opts); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
@@ -45,13 +45,13 @@ func main() {
 
 func parseFlags() *CLIOptions {
 	opts := &CLIOptions{}
-	
+
 	flag.StringVar(&opts.Dir, "dir", ".", "Directory to analyze")
 	flag.StringVar(&opts.OutputFormat, "format", "text", "Output format (text or json)")
 	flag.StringVar(&opts.ExcludeQueries, "exclude", "", "Comma-separated list of query names to exclude")
 	flag.StringVar(&opts.ExcludePatterns, "exclude-patterns", "", "Comma-separated list of query patterns to exclude (supports wildcards)")
 	flag.BoolVar(&opts.Verbose, "verbose", false, "Enable verbose output")
-	
+
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [options]\n\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "Find unused SQLc queries in your Go code.\n")
@@ -66,15 +66,15 @@ func parseFlags() *CLIOptions {
 		fmt.Fprintf(os.Stderr, "  %s -exclude-patterns 'Test*,*Internal'  # Exclude query patterns\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "\nNote: If sqlc.yaml is found, query locations are read from it automatically.\n")
 	}
-	
+
 	flag.Parse()
-	
+
 	return opts
 }
 
 func run(opts *CLIOptions) error {
 	config := unusedsqlc.DefaultConfig()
-	
+
 	if opts.ExcludeQueries != "" {
 		excludes := strings.Split(opts.ExcludeQueries, ",")
 		for i := range excludes {
@@ -82,7 +82,7 @@ func run(opts *CLIOptions) error {
 		}
 		config.ExcludeQueries = excludes
 	}
-	
+
 	if opts.ExcludePatterns != "" {
 		patterns := strings.Split(opts.ExcludePatterns, ",")
 		for i := range patterns {
@@ -90,43 +90,43 @@ func run(opts *CLIOptions) error {
 		}
 		config.ExcludePatterns = patterns
 	}
-	
+
 	absDir, err := filepath.Abs(opts.Dir)
 	if err != nil {
 		return fmt.Errorf("resolving directory: %w", err)
 	}
-	
+
 	if opts.Verbose {
 		fmt.Fprintf(os.Stderr, "Analyzing directory: %s\n", absDir)
 	}
-	
+
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, absDir, nil, parser.ParseComments)
 	if err != nil {
 		return fmt.Errorf("parsing Go files: %w", err)
 	}
-	
+
 	var files []*ast.File
 	for _, pkg := range pkgs {
 		for _, file := range pkg.Files {
 			files = append(files, file)
 		}
 	}
-	
+
 	if opts.Verbose {
 		fmt.Fprintf(os.Stderr, "Found %d Go files\n", len(files))
 	}
-	
+
 	linter := unusedsqlc.New(config)
 	messages, err := linter.Run(files, fset, absDir)
 	if err != nil {
 		return fmt.Errorf("running linter: %w", err)
 	}
-	
+
 	if opts.OutputFormat == "json" {
 		return outputJSON(messages)
 	}
-	
+
 	return outputText(messages, opts.Verbose)
 }
 
@@ -135,10 +135,10 @@ func outputJSON(messages []unusedsqlc.Message) error {
 		Issues: make([]JSONIssue, 0, len(messages)),
 		Count:  len(messages),
 	}
-	
+
 	for _, msg := range messages {
 		queryName := extractQueryName(msg.Message)
-		
+
 		issue := JSONIssue{
 			File:    msg.Pos.Filename,
 			Line:    msg.Pos.Line,
@@ -147,7 +147,7 @@ func outputJSON(messages []unusedsqlc.Message) error {
 		}
 		output.Issues = append(output.Issues, issue)
 	}
-	
+
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(output)
@@ -160,13 +160,13 @@ func outputText(messages []unusedsqlc.Message, verbose bool) error {
 		}
 		return nil
 	}
-	
+
 	fmt.Printf("Found %d unused SQLc %s:\n\n", len(messages), pluralize(len(messages), "query", "queries"))
-	
+
 	for _, msg := range messages {
 		fmt.Printf("%s:%d: %s\n", msg.Pos.Filename, msg.Pos.Line, msg.Message)
 	}
-	
+
 	os.Exit(1)
 	return nil
 }

@@ -10,17 +10,19 @@ import (
 
 // Config contains configuration options for the linter.
 type Config struct {
-	ExcludeQueries  []string // Query names to exclude from reporting
-	ExcludePatterns []string // Query patterns to exclude (supports wildcards)
-	IgnoreGenerated bool     // Whether to ignore generated files
+	ExcludeQueries   []string // Query names to exclude from reporting
+	ExcludePatterns  []string // Query patterns to exclude (supports wildcards)
+	IgnoreGenerated  bool     // Whether to ignore generated files
+	GolangciLintMode bool     // Enable golangci-lint compatibility mode for position reporting
 }
 
 // DefaultConfig returns a Config with sensible defaults.
 func DefaultConfig() *Config {
 	return &Config{
-		ExcludeQueries:  []string{},
-		ExcludePatterns: []string{},
-		IgnoreGenerated: true,
+		ExcludeQueries:   []string{},
+		ExcludePatterns:  []string{},
+		IgnoreGenerated:  true,
+		GolangciLintMode: false,
 	}
 }
 
@@ -99,28 +101,28 @@ type GoConfig struct {
 // LoadSQLCConfig loads and parses the sqlc.yaml configuration file from the given directory.
 func LoadSQLCConfig(dir string) (*SQLCConfig, error) {
 	configPath := filepath.Join(dir, "sqlc.yaml")
-	
+
 	if _, err := os.Stat(configPath); os.IsNotExist(err) {
 		configPath = filepath.Join(dir, "sqlc.yml")
 	}
-	
+
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	var config SQLCConfig
-	if err := yaml.Unmarshal(data, &config); err != nil {
-		return nil, err
+	if unmarshalErr := yaml.Unmarshal(data, &config); unmarshalErr != nil {
+		return nil, unmarshalErr
 	}
-	
+
 	return &config, nil
 }
 
 // GetQueryFiles returns all query file paths from the SQLCConfig.
 func (c *SQLCConfig) GetQueryFiles(baseDir string) []string {
 	var queryFiles []string
-	
+
 	for _, sql := range c.SQL {
 		switch v := sql.Queries.(type) {
 		case string:
@@ -133,7 +135,7 @@ func (c *SQLCConfig) GetQueryFiles(baseDir string) []string {
 			}
 		}
 	}
-	
+
 	return queryFiles
 }
 
